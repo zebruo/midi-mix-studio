@@ -1,6 +1,8 @@
 // Mixeur MIDI — application : réglages généraux, document de travail (ouvrir, appliquer, versions, enregistrer),
 // onglets, rendu, exports, cache, démarrage
 // (script classique : les variables et fonctions sont partagées entre les fichiers de la page)
+// Variables partagées déclarées dans outils.js et affectées ici :
+/* global DOC:writable, MORCEAU:writable, PISTES:writable, REGLAGES_ENREGISTRES:writable, ONGLET:writable, SONS:writable */
 
 const reglages = () => ({version: 1, reverb: +$("#reverb").value, lufs: +$("#lufs").value, fondu: +$("#fondu").value,
   pistes: PISTES.map(p => ({canal: p.canal, prog: p.prog, son: p.son, volume: p.volume, pan: p.pan, muet: p.muet, solo: p.solo,
@@ -39,7 +41,7 @@ async function remixe() {
     if (!encore && MORCEAU === morceau && ONGLET === mode) { TR.charge(r.url); statut("À jour : " + bilan(r), "ok"); chargeNiveaux(); }
   } catch (e) { statut(e.message, "err"); }
   enCours = false;
-  if (encore) remixe(); else cache();
+  if (encore) void remixe(); else void cache();
 }
 
 // Historique des réglages du mixage (son, volume, pan, muet/solo, écho, volume général, fondu) pour Annuler / Rétablir
@@ -58,7 +60,7 @@ const REG = (() => {
     note() {
       if (dernier === null) return;
       const e = etat(); if (e === dernier) return;
-      hist.push(dernier); if (hist.length > 200) hist.shift(); futur = []; dernier = e;
+      hist.push(dernier); if (hist.length > 200) { hist.shift(); } futur = []; dernier = e;
     },
     annuler() { va(hist, futur); }, retablir() { va(futur, hist); },
     peutAnnuler: () => hist.length > 0, peutRetablir: () => futur.length > 0, enAttente: () => false,
@@ -96,7 +98,7 @@ function appliqueReglages(r) {
 // Nouvelle version (montage ou texte appliqué, annuler…) : chaque piste garde son son, son volume, son pan…
 function appliqueDoc(r, ouverture) {
   const M = r.morceau;
-  if (!M.montage || !M.montage.notes)              // page plus récente que le programme qui tourne
+  if (!M.montage?.notes)              // page plus récente que le programme qui tourne
     throw new Error(ANCIENNE_VERSION);
   const anciennes = PISTES;
   DOC = r.doc; MORCEAU = M; PISTES = M.pistes;
@@ -154,8 +156,8 @@ function majDoc() {
   $("#doc-script").hidden = !DOC.script;         // morceau fabriqué par un script : « Mettre à jour le script »
   $("#doc-script").title = DOC.script ? `Mettre à jour le script (${DOC.script})` : "";
   const ed = editeur();
-  $("#doc-annuler").disabled = !(ed && ed.peutAnnuler()) && i <= 0;
-  $("#doc-retablir").disabled = !(ed && ed.peutRetablir()) && (i >= DOC.versions.length - 1 || !!(ed && ed.enAttente()));
+  $("#doc-annuler").disabled = !ed?.peutAnnuler() && i <= 0;
+  $("#doc-retablir").disabled = !ed?.peutRetablir() && (i >= DOC.versions.length - 1 || !!ed?.enAttente());
   try {
     localStorage.setItem("mixeur.travail", JSON.stringify({doc: DOC.id, original: DOC.original, modifie: m,
       reglages: reglages(), reference: REGLAGES_ENREGISTRES}));
@@ -220,14 +222,14 @@ function annulerRetablir(sens) {
   if (!DOC) return;
   const ed = editeur();
   if (ed && (sens < 0 ? ed.peutAnnuler() : ed.peutRetablir())) { sens < 0 ? ed.annuler() : ed.retablir(); return majDoc(); }
-  if (sens > 0 && ed && ed.enAttente()) return;     // retouches en cours : les versions suivantes seraient perdues
-  versionVoisine(sens);
+  if (sens > 0 && ed?.enAttente()) return;     // retouches en cours : les versions suivantes seraient perdues
+  void versionVoisine(sens);
 }
 $("#doc-annuler").addEventListener("click", () => annulerRetablir(-1));
 $("#doc-retablir").addEventListener("click", () => annulerRetablir(1));
 document.addEventListener("keydown", e => {
   const k = e.key.toLowerCase(), c = e.ctrlKey || e.metaKey;
-  if (c && k === "s") { e.preventDefault(); enregistrer(false); return; }
+  if (c && k === "s") { e.preventDefault(); void enregistrer(false); return; }
   if (saisieEnCours()) return;                    // un champ de saisie garde son propre Ctrl+Z (pas un curseur)
   if (c && k === "z" && !e.shiftKey) { e.preventDefault(); annulerRetablir(-1); }
   else if (c && (k === "y" || (k === "z" && e.shiftKey))) { e.preventDefault(); annulerRetablir(1); }
@@ -308,9 +310,9 @@ async function rendu(cible) {
     }
   } catch (e) { statut(e.message, "err"); }
   TR.calcul(false);
-  occupe(false); cache();
+  occupe(false); void cache();
 }
-async function cache() { try { const c = await api("/api/cache"); $("#vider").textContent = `Vider le cache (${c.mo} Mo)`; } catch (e) {} }
+async function cache() { try { const c = await api("/api/cache"); $("#vider").textContent = `Vider le cache (${c.mo} Mo)`; } catch { /* simple affichage de la taille : sans effet si le serveur ne répond pas */ } }
 async function listeFichiers() {
   const fichiers = await api("/api/fichiers"), sel = $("#fichier"), avant = sel.value;
   const groupes = new Map();                     // un groupe par dossier racine, son nom en titre (non sélectionnable)
@@ -333,7 +335,7 @@ async function listeFichiers() {
 $("#fichier").addEventListener("change", charger);
 $("#mp3").addEventListener("click", () => rendu("mp3"));
 $("#wav").addEventListener("click", () => rendu("wav"));
-$("#vider").addEventListener("click", async () => { try { await api("/api/vider_cache", {}); statut("Cache vidé.", "ok"); cache(); } catch (e) { statut(e.message, "err"); } });
+$("#vider").addEventListener("click", async () => { try { await api("/api/vider_cache", {}); statut("Cache vidé.", "ok"); await cache(); } catch (e) { statut(e.message, "err"); } });
 
 // Présence : le mixeur s'arrête tout seul une dizaine de secondes après la fermeture du dernier onglet
 // (plus de bouton « Quitter ») ; un rechargement de la page (F5) ne l'arrête pas.
@@ -342,8 +344,8 @@ const PAGE_ID = Math.random().toString(36).slice(2) + Date.now().toString(36);
 // seul format accepté par le serveur)
 const presence = (fin = false) => fetch("/api/presence", {method: "POST", keepalive: true,
   headers: {"Content-Type": "application/json"}, body: JSON.stringify({page: PAGE_ID, fin})}).catch(() => {});
-presence(); setInterval(presence, 20000);
-window.addEventListener("pageshow", e => { if (e.persisted) presence(); });
+void presence(); setInterval(presence, 20000);
+window.addEventListener("pageshow", e => { if (e.persisted) void presence(); });
 window.addEventListener("pagehide", () => presence(true));
 
 // numéro de version (fichier VERSION.txt) ; un serveur lancé avant une mise à jour est signalé
@@ -352,10 +354,10 @@ async function verifieVersion() {
     const v = await api("/api/version");
     $("#version").textContent = "v" + v.version;
     return v.version === v.fichier;
-  } catch (e) { return false; }                     // serveur trop ancien pour connaître /api/version
+  } catch { return false; /* serveur trop ancien pour connaître /api/version */ }
 }
 
-(async () => {
+void (async () => {
   try {
     const aJour = await verifieVersion();
     SONS = await api("/api/sons");
@@ -366,10 +368,10 @@ async function verifieVersion() {
       travail = JSON.parse(localStorage.getItem("mixeur.travail") || "null");
       // brouillons du Montage et des Événements (une clé par version de document) : seuls ceux du travail
       // non enregistré, qui peut être repris, sont gardés ; les autres ne serviront plus
-      const garde = travail && travail.modifie ? travail.doc : null;
+      const garde = travail?.modifie ? travail.doc : null;
       for (const k of Object.keys(localStorage))
         if (/^mixeur\.(montage|texte):/.test(k) && !(garde && k.includes(garde))) localStorage.removeItem(k);
-    } catch (e) {}
+    } catch { /* stockage du navigateur inaccessible (navigation privée…) : la page marche sans la reprise du travail */ }
     const q = new URLSearchParams(location.search);
     const demande = q.get("f");                                              // ?f=chemin : ouvre ce morceau
     if (demande && fichiers.some(f => f.chemin === demande)) dernier = demande;
@@ -377,9 +379,9 @@ async function verifieVersion() {
     if (mode === "montage" || mode === "texte") await onglet(mode);
     statut(`${fichiers.length} morceaux trouvés · ${SONS.gu.filter(s => !s.masque).length} sons GeneralUser · ${SONS.sf.length} sons sfizz.`);
     if (!aJour) return statut(ANCIENNE_VERSION, "err");
-    cache();
+    void cache();
     // un travail non enregistré est proposé à la reprise
-    if (travail && travail.modifie && !demande) {
+    if (travail?.modifie && !demande) {
       try {
         const r = await api("/api/doc/reprendre", {doc: travail.doc});
         if (await confirme({titre: "Reprendre le travail ?", texte: `« ${nomDe(r.doc.copie || r.doc.original)} » a des modifications non enregistrées.`,
@@ -388,8 +390,8 @@ async function verifieVersion() {
           afficheMorceau();
           return statut("Travail repris là où vous l'aviez laissé (pas encore enregistré).", "ok");
         }
-      } catch (e) {}
+      } catch { /* travail introuvable sur le serveur : on ouvre le dernier morceau normalement */ }
     }
-    if (dernier && fichiers.some(f => f.chemin === dernier)) { $("#fichier").value = dernier; charger(); }   // reprend le dernier morceau
+    if (dernier && fichiers.some(f => f.chemin === dernier)) { $("#fichier").value = dernier; void charger(); }   // reprend le dernier morceau
   } catch (e) { statut("Le mixeur ne répond pas : relancez-le depuis le raccourci du bureau. (" + e.message + ")", "err"); }
 })();

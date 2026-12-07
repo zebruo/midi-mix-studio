@@ -25,12 +25,12 @@ const MT = (() => {
   const plage = (a, b) => Array.from({length: Math.max(0, b - a + 1)}, (_, i) => a + i);
   const sb = x => typeof x === "number" ? x : x.b;                    // mesure de l'original
   const retouchee = x => typeof x !== "number";
-  const copie = x => typeof structuredClone === "function" ? structuredClone(x) : JSON.parse(JSON.stringify(x));
+  const copie = x => structuredClone(x);
   // plages pour le serveur : les mesures retouchées sont envoyées seules, avec leurs notes
   function segments(liste = barres) {
     const res = [];
     for (const x of liste) {
-      const b = sb(x), d = res[res.length - 1];
+      const b = sb(x), d = res.at(-1);
       if (retouchee(x)) res.push({a: b, b, notes: x.notes});
       else if (d && !d.notes && d.b + 1 === b) d.b = b;
       else res.push({a: b, b});
@@ -40,7 +40,7 @@ const MT = (() => {
   // suites de mesures consécutives de l'original (retouchées ou non) : pour l'affichage et les raccords
   function suites(liste = barres) {
     const res = [];
-    for (const x of liste) { const b = sb(x), d = res[res.length - 1]; if (d && d.b + 1 === b) d.b = b; else res.push({a: b, b}); }
+    for (const x of liste) { const b = sb(x), d = res.at(-1); if (d && d.b + 1 === b) d.b = b; else res.push({a: b, b}); }
     return res;
   }
 
@@ -50,8 +50,8 @@ const MT = (() => {
     const C = MORCEAU.tempos, T = MORCEAU.montage.secondes, tempos = [];
     const segA = tt => C.reduce((s, x) => x.t <= tt + 1e-6 ? x : s, C[0]);
     const pousse = x => {
-      let p = tempos[tempos.length - 1];
-      if (p && Math.abs(p.t - x.t) < 1e-9) { tempos.pop(); p = tempos[tempos.length - 1]; }
+      let p = tempos.at(-1);
+      if (p && Math.abs(p.t - x.t) < 1e-9) { tempos.pop(); p = tempos.at(-1); }
       if (p && p.bpm === x.bpm && p.num === x.num && p.den === x.den) return;
       tempos.push(x);
     };
@@ -102,7 +102,7 @@ const MT = (() => {
   }
   const cleNote = (canal, tickSource) => { const q = progDe(canal, tickSource); return q == null ? String(canal) : `${canal}:${q}`; };
   function modifie(f, nouvelleSel, garderVue) {
-    hist.push(copie(barres)); if (hist.length > 200) hist.shift(); futur = [];
+    hist.push(copie(barres)); if (hist.length > 200) { hist.shift(); } futur = [];
     f(); apres(nouvelleSel, garderVue);
   }
   function apres(nouvelleSel, garderVue) {
@@ -126,7 +126,7 @@ const MT = (() => {
     if (n >= barres.length) return majInfo("le montage ne peut pas être vide");
     modifie(() => barres.splice(de - 1, n), null);
   }
-  function couper() { if (!sel) return rien(); focus = "mt"; copier(); supprimer(); }
+  function couper() { if (!sel) { return rien(); } focus = "mt"; copier(); supprimer(); }
   function coller(apresSel) {
     if (!presse) return majInfo("rien à coller : copiez ou coupez d'abord des mesures");
     const k = sel ? (apresSel ? sel.a : sel.de - 1) : barres.length, bloc = copie(presse);
@@ -148,8 +148,8 @@ const MT = (() => {
     const bloc = barres.slice(de - 1, a), kk = k > a ? k - n : k;
     modifie(() => { barres.splice(de - 1, n); barres.splice(kk, 0, ...bloc); }, {de: kk + 1, a: kk + n});
   }
-  function annuler() { if (!hist.length) return majInfo("rien à annuler"); futur.push(barres); barres = hist.pop(); apres(sel && sel.a <= barres.length ? sel : null); }
-  function retablir() { if (!futur.length) return majInfo("rien à rétablir"); hist.push(barres); barres = futur.pop(); apres(sel && sel.a <= barres.length ? sel : null); }
+  function annuler() { if (!hist.length) { return majInfo("rien à annuler"); } futur.push(barres); barres = hist.pop(); apres(sel && sel.a <= barres.length ? sel : null); }
+  function retablir() { if (!futur.length) { return majInfo("rien à rétablir"); } hist.push(barres); barres = futur.pop(); apres(sel && sel.a <= barres.length ? sel : null); }
   async function reinit() {                      // « Abandonner le montage » (↶ Annuler le rétablit)
     if (!enAttente()) return majInfo("aucun montage en cours à abandonner");
     if (!(await confirme({titre: "Abandonner le montage ?", texte: "Le document revient à ce qu'il était en arrivant dans l'onglet. ↶ Annuler le rétablit.",
@@ -219,7 +219,7 @@ const MT = (() => {
     cases(g, barres, w, 14, H - 26);
     // point blanc = mesure retouchée dans ce montage (pas encore appliqué) ; cercle = mesure déjà modifiée dans le
     // document, mais pas encore enregistrée (le montage a été appliqué en changeant d'onglet)
-    const enregistrees = new Set(DOC && DOC.modifiees || []);
+    const enregistrees = new Set(DOC?.modifiees || []);
     g.fillStyle = g.strokeStyle = "#ffffff"; g.lineWidth = 1.2;
     barres.forEach((x, i) => {
       const r = Math.max(1.5, Math.min(3, w / 3));
@@ -235,7 +235,7 @@ const MT = (() => {
     }
     graduation(g, barres.length, w, H, i => i);
     if (sel) cadre(g, GOUT + (sel.de - 1) * w, (sel.a - sel.de + 1) * w, H, focus !== "src", true);
-    if (geste && geste.type === "deplace" && geste.k !== null) { g.fillStyle = "#ffae3c"; g.fillRect(GOUT + geste.k * w - 2, 0, 4, H); }
+    if (geste?.type === "deplace" && geste.k !== null) { g.fillStyle = "#ffae3c"; g.fillRect(GOUT + geste.k * w - 2, 0, 4, H); }
     if (ONGLET === "montage") {
       const m = TR.mesure();
       if (m >= 0) { g.fillStyle = "#7dff9a"; g.fillRect(GOUT + m * w - 1, 0, 2, H); }
@@ -292,9 +292,9 @@ const MT = (() => {
   // modèle de la vue : colonnes (mesures) et notes en ticks depuis le début de la vue
   function construitVue() {
     const v = MORCEAU && vueDetail();
-    if (!v) return (vue = null);
+    if (!v) { vue = null; return null; }
     const cleVue = JSON.stringify([focus === "src", v.de, v.n, selSrc, version]);
-    if (vue && vue.cle === cleVue) return vue;
+    if (vue?.cle === cleVue) return vue;
     const M = MORCEAU.montage, B = M.bornes, C = MORCEAU.tempos;
     let off = 0;
     const cols = v.liste.map((x, i) => {
@@ -304,13 +304,13 @@ const MT = (() => {
       off += L; return c;
     });
     const notes = [];
-    cols.forEach((c, i) => { for (const [ch, p, vel, d, f] of notesDe(c.x)) notes.push({ch, p, vel, d: c.off + d, f: c.off + f}); });
+    cols.forEach(c => { for (const [ch, p, vel, d, f] of notesDe(c.x)) notes.push({ch, p, vel, d: c.off + d, f: c.off + f}); });
     const ancien = vue && vue.de === v.de && vue.cols.length === cols.length ? vue.choix : null;
     vue = {...v, cle: cleVue, cols, total: off, notes, choix: new Set(), edition: v.de !== null};
     if (ancien) for (const n of notes) for (const a of ancien) if (a.ch === n.ch && a.p === n.p && a.d === n.d && a.f === n.f) vue.choix.add(n);
     return vue;
   }
-  const colDe = t => { const c = vue.cols; let k = 0; for (let i = 0; i < c.length; i++) if (c[i].off <= t) k = i; return c[k]; };
+  const colDe = t => { const c = vue.cols; let k = 0; for (let i = 0; i < c.length; i++) { if (c[i].off <= t) k = i; } return c[k]; };
   function cale(t) {                              // calage sur la grille choisie, dans la mesure qui contient t
     const c = colDe(Math.max(0, t)), pas = c.L / c.num * +$("#mt-pas").value;
     return Math.max(0, Math.min(vue.total - 1, c.off + Math.round((t - c.off) / pas) * pas));
@@ -342,7 +342,7 @@ const MT = (() => {
     dessineDetail();
   }
   function notesOrigine() {
-    if (!vue || !vue.edition) return;
+    if (!vue?.edition) return;
     modifie(() => vue.cols.forEach((c, i) => { barres[vue.de - 1 + i] = c.b; }), sel);
   }
   // pistes affichées : celles qui jouent dans la vue, resserrées sur leurs notes ; en modification, les autres
@@ -350,11 +350,11 @@ const MT = (() => {
   const cleDeVue = n => { const c = colDe(n.d); return cleNote(n.ch, MORCEAU.montage.bornes[c.b - 1] + n.d - c.off); };
   function rangees() {
     const parLigne = new Map();
-    for (const n of vue.notes) { const k = cleDeVue(n); if (!parLigne.has(k)) parLigne.set(k, []); parLigne.get(k).push(n); }
+    for (const n of vue.notes) { const k = cleDeVue(n); if (!parLigne.has(k)) { parLigne.set(k, []); } parLigne.get(k).push(n); }
     const pleines = PISTES.filter(p => parLigne.has(cleLigne(p))).map(p => {
       const ns = parLigne.get(cleLigne(p)), ps = ns.map(n => n.p);
       let lo = Math.max(0, Math.min(...ps) - 4), hi = Math.min(127, Math.max(...ps) + 4);
-      while (hi - lo + 1 < 13) { if (lo > 0) lo--; if (hi - lo + 1 < 13 && hi < 127) hi++; }
+      while (hi - lo + 1 < 13) { if (lo > 0) { lo--; } if (hi - lo + 1 < 13 && hi < 127) { hi++; } }
       const bas = Math.min(...ps), haut = Math.max(...ps);
       // piste fermée : une ligne fine où ses notes restent visibles, mais qu'on ne modifie pas
       if (!ouvertes.has(cleLigne(p))) return {p, ns, lo, hi, hn: 16 / (hi - lo + 1), h: 16, bas, haut, ferme: true};
@@ -372,13 +372,13 @@ const MT = (() => {
     const titre = $("#mt-detail-titre");
     construitVue();
     cibles = [];
-    $("#mt-edition").hidden = !(vue && vue.edition);
+    $("#mt-edition").hidden = !vue?.edition;
     $("#mt-detail-fermer").hidden = !vue;
-    $("#mt-aide-notes").hidden = !(vue && vue.edition);           // l'aide « i » : seulement quand on peut modifier
-    $("#mt-suivre").hidden = !(vue && vue.edition);
+    $("#mt-aide-notes").hidden = !vue?.edition;           // l'aide « i » : seulement quand on peut modifier
+    $("#mt-suivre").hidden = !vue?.edition;
     $("#mt-zoom").hidden = $("#mt-pistes").hidden = !vue;
     zoneD.hidden = !vue;                            // détail fermé : pas de cadre noir vide
-    cD.classList.toggle("edition", !!(vue && vue.edition));
+    cD.classList.toggle("edition", !!vue?.edition);
     if (!vue) {
       titre.textContent = "Détail : sélectionnez une ou plusieurs mesures (montage ou original) pour voir leurs notes.";
       return;
@@ -430,7 +430,7 @@ const MT = (() => {
       y += l.h + esp(l);
     }
     g.textBaseline = "alphabetic";
-    if (gesteD && gesteD.type === "cadre" && gesteD.x1 !== undefined) {
+    if (gesteD?.type === "cadre" && gesteD.x1 !== undefined) {
       g.strokeStyle = "#ffae3c"; g.lineWidth = 1; g.setLineDash([4, 3]);
       g.strokeRect(Math.min(gesteD.x0, gesteD.x1), Math.min(gesteD.y0, gesteD.y1), Math.abs(gesteD.x1 - gesteD.x0), Math.abs(gesteD.y1 - gesteD.y0));
       g.setLineDash([]);
@@ -471,7 +471,7 @@ const MT = (() => {
   // clavier d'une piste ouverte, sur les lignes de ses notes : touches à la hauteur de la souris et des notes choisies en ambre
   function dessineClavier(g, l, x) {
     const allumees = new Set(l.ns.filter(n => vue.choix.has(n)).map(n => n._p ?? n.p));
-    if (toucheSurvol && toucheSurvol.l === cleLigne(l.p)) allumees.add(toucheSurvol.p);
+    if (toucheSurvol?.l === cleLigne(l.p)) allumees.add(toucheSurvol.p);
     g.fillStyle = "#d8d4ca"; g.fillRect(x, l.y, CLAVIER, l.h);
     for (let q = l.lo; q <= l.hi; q++) {
       const yy = l.y + (l.hi - q) * l.hn, noire = estNoire(q), large = noire ? CLAVIER * .6 : CLAVIER;
@@ -512,7 +512,7 @@ const MT = (() => {
   // ouvrir / fermer des pistes ; les notes d'une piste fermée sortent de la sélection (plus de retouche à l'aveugle)
   function ferme(cles) {
     for (const k of cles) ouvertes.delete(k);
-    if (vue) for (const n of [...vue.choix]) if (!ouvertes.has(cleDeVue(n))) vue.choix.delete(n);
+    if (vue) for (const n of vue.choix) if (!ouvertes.has(cleDeVue(n))) vue.choix.delete(n);
   }
   function basculePiste(l) {
     const k = cleLigne(l.p);
@@ -520,16 +520,16 @@ const MT = (() => {
     bulle.hidden = true; dessineDetail();
   }
   function basculeToutes() {
-    if (!vue || !vue.lignes) return;
+    if (!vue?.lignes) return;
     const pleines = vue.lignes.filter(l => !l.vide);
     if (pleines.some(l => !l.ferme)) ferme(pleines.map(l => cleLigne(l.p)));
     else for (const l of pleines) ouvertes.add(cleLigne(l.p));
     dessineDetail();
   }
   function majEdition() {
-    if (!vue || !vue.edition) return;
+    if (!vue?.edition) return;
     const ch = [...vue.choix], n = ch.length;
-    const noms = [...new Set(ch.sort((a, b) => a.d - b.d || a.p - b.p).map(x => nomNote(x.p, x.ch)))];   // nom(s) des notes choisies
+    const noms = [...new Set(ch.toSorted((a, b) => a.d - b.d || a.p - b.p).map(x => nomNote(x.p, x.ch)))];   // nom(s) des notes choisies
     $("#mt-note-choisie").textContent = noms.slice(0, 4).join(" · ") + (noms.length > 4 ? " …" : "");
     const aide = [n ? `${n} note${n > 1 ? "s" : ""} sélectionnée${n > 1 ? "s" : ""} : ${noms.join(", ")}` : "Aucune note sélectionnée",
       "Pistes : clic sur le nom pour ouvrir ou fermer · notes modifiables dans une piste ouverte",
@@ -551,22 +551,22 @@ const MT = (() => {
     $("#mt-notes-orig").disabled = !vue.cols.some(c => c.retouchee);
   }
   // actions sur les notes choisies
-  function surChoix(f) { if (!vue || !vue.edition || !vue.choix.size) return; for (const n of vue.choix) f(n); valideNotes(); }
+  function surChoix(f) { if (!vue?.edition || !vue.choix.size) { return; } for (const n of vue.choix) { f(n); } valideNotes(); }
   const transpose = k => surChoix(n => { n.p = Math.max(0, Math.min(127, n.p + k)); });
   const nuance = k => surChoix(n => { n.vel = Math.max(1, Math.min(127, n.vel + k)); velNouvelle = n.vel; });
   function supprimeNotes() {
-    if (!vue || !vue.edition || !vue.choix.size) return;
+    if (!vue?.edition || !vue.choix.size) return;
     vue.notes = vue.notes.filter(n => !vue.choix.has(n)); vue.choix.clear(); valideNotes();
   }
   // fusionner : les notes choisies de même hauteur sur une même ligne n'en font plus qu'une, de la première attaque
   // à la fin de la dernière (avec la force de la première)
   function groupesFusion() {
     const g = new Map();
-    for (const n of vue.choix) { const k = `${n.ch}:${n.p}`; if (!g.has(k)) g.set(k, []); g.get(k).push(n); }
+    for (const n of vue.choix) { const k = `${n.ch}:${n.p}`; if (!g.has(k)) { g.set(k, []); } g.get(k).push(n); }
     return [...g.values()].filter(x => x.length >= 2);
   }
   function fusionneNotes() {
-    if (!vue || !vue.edition) return;
+    if (!vue?.edition) return;
     const groupes = groupesFusion();
     if (!groupes.length) return majInfo("pour fusionner, sélectionnez au moins deux notes de même hauteur");
     const enlever = new Set();
@@ -582,7 +582,7 @@ const MT = (() => {
   // copier / coller / dupliquer des notes (Ctrl+C, Ctrl+V, Ctrl+D quand on travaille dans le détail)
   let presseNotes = null;
   function copieNotes() {
-    if (!vue || !vue.edition || !vue.choix.size) return majInfo("sélectionnez d'abord des notes");
+    if (!vue?.edition || !vue.choix.size) return majInfo("sélectionnez d'abord des notes");
     const ns = [...vue.choix], d0 = Math.min(...ns.map(n => n.d));
     presseNotes = ns.map(n => ({ch: n.ch, p: n.p, vel: n.vel, d: n.d - d0, l: n.f - n.d}));
     majInfo(`${ns.length} note(s) copiée(s)`);
@@ -594,13 +594,13 @@ const MT = (() => {
   }
   function colleNotes() {
     if (!presseNotes) return majInfo("rien à coller : copiez d'abord des notes (Ctrl+C)");
-    if (!vue || !vue.edition) return;
+    if (!vue?.edition) return;
     const m = TR.mesure() - (vue.de - 1), i = Math.floor(m);     // à la tête de lecture si elle est dans le détail,
     const fin = vue.choix.size ? Math.max(...[...vue.choix].map(n => n.f)) : 0;   // sinon juste après la sélection
     poseNotes(i >= 0 && i < vue.cols.length ? cale(vue.cols[i].off + (m - i) * vue.cols[i].L) : cale(fin), presseNotes);
   }
   function dupliqueNotes() {
-    if (!vue || !vue.edition || !vue.choix.size) return majInfo("sélectionnez d'abord des notes");
+    if (!vue?.edition || !vue.choix.size) return majInfo("sélectionnez d'abord des notes");
     const ns = [...vue.choix], d0 = Math.min(...ns.map(n => n.d)), f0 = Math.max(...ns.map(n => n.f));
     poseNotes(cale(f0), ns.map(n => ({ch: n.ch, p: n.p, vel: n.vel, d: n.d - d0, l: n.f - n.d})));
   }
@@ -611,9 +611,9 @@ const MT = (() => {
   const surClavier = (l, x) => l.clavier && dansNoms(x) && x >= defile.scrollLeft + GOUT - CLAVIER - 2;
   // la touche suit la souris, sur le clavier comme sur les notes de la piste
   function majToucheSurvol(y) {
-    const l = vue && vue.lignes && ligneA(y);
-    const t = l && l.clavier ? {l: cleLigne(l.p), p: Math.max(l.lo, Math.min(l.hi, l.hi - Math.floor((y - l.y) / l.hn)))} : null;
-    if ((t && t.l) === (toucheSurvol && toucheSurvol.l) && (t && t.p) === (toucheSurvol && toucheSurvol.p)) return;
+    const l = vue?.lignes && ligneA(y);
+    const t = l?.clavier ? {l: cleLigne(l.p), p: Math.max(l.lo, Math.min(l.hi, l.hi - Math.floor((y - l.y) / l.hn)))} : null;
+    if (t?.l === toucheSurvol?.l && t?.p === toucheSurvol?.p) return;
     toucheSurvol = t; dessineDetail();
   }
   // note sous la souris : celle du dessus, sauf si le bord droit d'une autre est là (deux notes qui se chevauchent :
@@ -630,9 +630,9 @@ const MT = (() => {
   const surBordG = (t, x) => x <= t.x + zoneBord(t);
   // curseur : ↔ sur un bord d'une note, main sur la note, croix dans le vide (lasso, double-clic = ajouter)
   function curseur(x, y, e) {
-    if (!vue || !vue.edition) return cD.style.cursor = "";
+    if (!vue?.edition) { cD.style.cursor = ""; return; }
     const l = ligneA(y);
-    if (dansNoms(x) || (l && l.ferme)) return cD.style.cursor = "default";   // noms et pistes fermées : la flèche habituelle
+    if (dansNoms(x) || l?.ferme) { cD.style.cursor = "default"; return; }   // noms et pistes fermées : la flèche habituelle
     const t = touchee(x, y);
     cD.style.cursor = !t ? "crosshair" : surBord(t, x) || surBordG(t, x) ? "ew-resize" : e.ctrlKey ? "copy" : "grab";
   }
@@ -724,7 +724,7 @@ const MT = (() => {
     dessineDetail();
   });
   cD.addEventListener("dblclick", e => {
-    if (!vue || !vue.edition) return;
+    if (!vue?.edition) return;
     const {x, y} = point(e); if (dansNoms(x) || touchee(x, y)) return;
     const l = ligneA(y); if (!l || l.ferme) return;
     const d = cale((x - GOUT) / vue.sx), p = Math.max(l.lo, Math.min(l.hi, Math.round(l.hi - (y - l.y) / l.hn + .5)));
@@ -734,7 +734,7 @@ const MT = (() => {
   // paires [première, seconde] de notes de même hauteur dont la seconde commence avant la fin de la première
   function chevauchements(ns) {
     const parHauteur = new Map(), res = [];
-    for (const n of ns) { const p = n._p ?? n.p; if (!parHauteur.has(p)) parHauteur.set(p, []); parHauteur.get(p).push(n); }
+    for (const n of ns) { const p = n._p ?? n.p; if (!parHauteur.has(p)) { parHauteur.set(p, []); } parHauteur.get(p).push(n); }
     for (const liste of parHauteur.values()) {
       liste.sort((a, b) => (a._d ?? a.d) - (b._d ?? b.d));
       for (let i = 0; i < liste.length; i++)
@@ -747,8 +747,9 @@ const MT = (() => {
     if (!t) { bulle.hidden = true; return; }
     const {n, l} = t, c = colDe(n.d), temps = c.L / c.num;
     const chevauche = chevauchements(l.ns).some(([a, b]) => a === n || b === n);
+    const ou = vue.de ? `mesure ${vue.de + vue.cols.indexOf(c)} du montage (orig ${c.b})` : `mesure ${c.b} de l'original`;
     bulle.innerHTML = `${l.p.nom} · <b>${nomNote(n.p, l.p.canal)}</b> (MIDI ${n.p}) · vélocité ${n.vel}<br>`
-      + `${vue.de ? `mesure ${vue.de + vue.cols.indexOf(c)} du montage (orig ${c.b})` : `mesure ${c.b} de l'original`}`
+      + ou
       + `, temps ${virgule(1 + (n.d - c.off) / temps)} · durée ${virgule((n.f - n.d) / temps)} temps`
       + (chevauche ? `<br><span class="alerte">chevauche une autre ${nomNote(n.p, l.p.canal)} : fusionner, ou raccourcir la première</span>` : "");
     bulle.hidden = false;
@@ -833,7 +834,7 @@ const MT = (() => {
     dessineMontage();
   });
   cM.addEventListener("pointerup", e => {
-    if (geste && geste.type === "deplace") {
+    if (geste?.type === "deplace") {
       const g = geste; geste = null;
       if (g.k !== null) return deplace(g.k);
       sel = {de: g.i, a: g.i};
@@ -885,14 +886,14 @@ const MT = (() => {
   TR.boucleSur(() => ONGLET === "montage" && sel && focus !== "src" ? sel : null);
   // « Suivre la lecture », détail zoomé : la bande défile pour garder la tête de lecture visible
   function tientTete() {
-    if (!suivre || zoomH === 1 || !vue || !vue.edition || !vue.sx) return;
+    if (!suivre || zoomH === 1 || !vue?.edition || !vue.sx) return;
     const m = TR.mesure() - (vue.de - 1), i = Math.floor(m);
     if (i < 0 || i >= vue.cols.length) return;
     const x = (vue.cols[i].off + (m - i) * vue.cols[i].L) * vue.sx, visible = defile.clientWidth - GOUT;
     if (x < defile.scrollLeft || x > defile.scrollLeft + visible - 20) defile.scrollLeft = x;
   }
   function suitLecture() {
-    if (!suivre || !sel || focus === "src" || !vue || !vue.edition) return;
+    if (!suivre || !sel || focus === "src" || !vue?.edition) return;
     const m = Math.floor(TR.mesure() + 1e-6) + 1;          // mesure du montage sous la tête de lecture
     const n = Math.min(sel.a - sel.de + 1, MAXD);
     if (m < 1 || m > barres.length || (m >= sel.de && m < sel.de + n)) return;
@@ -903,7 +904,7 @@ const MT = (() => {
   }
   document.addEventListener("keydown", e => {
     if (ONGLET !== "montage" || !MORCEAU || saisieEnCours(true)) return;
-    const k = e.key.toLowerCase(), c = e.ctrlKey || e.metaKey, notes = focus === "detail" && vue && vue.edition;
+    const k = e.key.toLowerCase(), c = e.ctrlKey || e.metaKey, notes = focus === "detail" && vue?.edition;
     let f = null;
     if (notes && c && k === "a") f = () => { vue.choix = new Set(vue.notes.filter(n => ouvertes.has(cleDeVue(n)))); dessineDetail(); };
     else if (notes && (e.key === "Delete" || e.key === "Backspace")) f = supprimeNotes;

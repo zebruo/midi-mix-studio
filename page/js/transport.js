@@ -6,7 +6,8 @@ const TR = (() => {
   const a = $("#lecteur"), toile = $("#toile"), ligne = $("#ligne");
   let carte = [{t: 0, mesure: 0, bpm: 120, num: 4, den: 4}], duree = 0, L = 0, R = 0, boucle = false, depart = 0;
   let reperes = [];                     // repères du fichier : [{t (s), nom}] (vide pour le montage : les tempos servent)
-  let ctx = null, gain = null, an = [], pic = [-90, -90], picT = [0, 0], pret = false, aJouer = false;
+  let ctx = null, gain = null, an = [], pret = false, aJouer = false;
+  const pic = [-90, -90], picT = [0, 0];         // crêtes des vumètres (G, D) : modifiées sur place, jamais remplacées
   let attente = false, reprise = 0, reprendre = false;  // pendant le chargement d'un nouveau mixage : où reprendre, et rejouer ?
   let relance = false;                  // nouveauContenu : un nouveau calcul suivi de la lecture est déjà prévu
   let enCalcul = false;                 // premier calcul du mixage demandé par ▶ : la touche clignote
@@ -42,7 +43,7 @@ const TR = (() => {
     if (enCalcul) return;                                                  // déjà en train de calculer
     if (!a.src) { aJouer = true; return rendu("ecoute"); }
     if (attente) { reprendre = !reprendre; etatLecture(); return; }       // nouveau mixage en chargement
-    audioGraphe(); if (ctx && ctx.state === "suspended") await ctx.resume();
+    audioGraphe(); if (ctx?.state === "suspended") await ctx.resume();
     if (a.paused) { depart = a.currentTime; a.play().catch(() => {}); } else a.pause();
   }
   function stop() {
@@ -107,7 +108,7 @@ const TR = (() => {
     [0, 1].forEach(i => {
       let db = -90;
       if (an[i] && !a.paused) { const buf = new Float32Array(an[i].fftSize); an[i].getFloatTimeDomainData(buf);
-        let p = 0; for (const v of buf) p = Math.max(p, Math.abs(v)); db = p > 0 ? 20 * Math.log10(p) : -90; }
+        let p = 0; for (const v of buf) { p = Math.max(p, Math.abs(v)); } db = p > 0 ? 20 * Math.log10(p) : -90; }
       const w = Math.max(0, Math.min(100, (db + 48) / 48 * 100));
       $(i ? "#vu-d" : "#vu-g").style.width = w + "%";
       if (db > pic[i] || now - picT[i] > 1500) { pic[i] = db; picT[i] = now; }
@@ -132,7 +133,7 @@ const TR = (() => {
   a.addEventListener("loadedmetadata", async () => {      // un nouveau mixage est arrivé (voir charge)
     if (!attente) return;
     a.currentTime = Math.min(reprise, Math.max(0, a.duration - 0.1)); attente = false; pret = true;
-    if (reprendre) { audioGraphe(); if (ctx && ctx.state === "suspended") await ctx.resume(); a.play().catch(() => {}); }
+    if (reprendre) { audioGraphe(); if (ctx?.state === "suspended") await ctx.resume(); a.play().catch(() => {}); }
   });
   $("#t-play").addEventListener("click", lecture);
   $("#t-stop").addEventListener("click", stop);
@@ -169,7 +170,7 @@ const TR = (() => {
   }
   document.addEventListener("keydown", e => {
     if (saisieEnCours()) return;
-    if (e.code === "Space") { e.preventDefault(); lecture(); }
+    if (e.code === "Space") { e.preventDefault(); void lecture(); }
     else if (e.key === "b" || e.key === "B") $("#t-boucle").click();
     else if (e.key === "Home") va(boucle ? L : 0);
     // ← / → : mesure précédente / suivante ; Maj + ← / → : un temps ; Ctrl + ← / → : repère précédent / suivant.
@@ -182,21 +183,21 @@ const TR = (() => {
   });
   requestAnimationFrame(tic);
   return {
-    nouveauMorceau(M) { a.pause(); a.removeAttribute("src"); a.load(); attente = false; carte = M.tempos && M.tempos.length ? M.tempos : carte;
+    nouveauMorceau(M) { a.pause(); a.removeAttribute("src"); a.load(); attente = false; carte = M.tempos?.length ? M.tempos : carte;
       reperes = M.reperes || []; duree = M.duree; depart = 0; L = 0; R = Math.min(duree, tempsA(4)); affLoc(); etatLecture(); },
     // même morceau, autre contenu (changement d'onglet vers ou depuis le Montage, montage ou texte appliqué, autre version) :
     // on garde la position et la boucle ; si on écoutait, le nouveau contenu est calculé puis rejoué au même endroit
     nouveauContenu(M) {
       const joue = attente ? reprendre : !!a.src && !a.paused, t = ici();
       a.pause(); a.removeAttribute("src"); a.load(); attente = false;
-      carte = M.tempos && M.tempos.length ? M.tempos : carte; duree = M.duree; reperes = M.reperes || [];
+      carte = M.tempos?.length ? M.tempos : carte; duree = M.duree; reperes = M.reperes || [];
       depart = Math.min(t, duree); R = Math.min(R, duree); L = Math.min(L, R); affLoc(); etatLecture();
-      if (joue && !relance) { relance = true; setTimeout(() => { relance = false; lecture(); }, 0); }   // une fois l'onglet en place
+      if (joue && !relance) { relance = true; setTimeout(() => { relance = false; void lecture(); }, 0); }   // une fois l'onglet en place
     },
     aUnMixage: () => !!a.src,
     calcul(oui) { enCalcul = oui; $("#t-play").classList.toggle("calcul", oui); if (!oui) aJouer = aJouer && !!a.src; },
     majCarte(M) {   // le montage a changé : nouvelle carte des mesures, sans arrêter la lecture
-      carte = M.tempos && M.tempos.length ? M.tempos : carte; duree = M.duree;
+      carte = M.tempos?.length ? M.tempos : carte; duree = M.duree;
       R = Math.min(R, duree); L = Math.min(L, R); affLoc();
     },
     mesure: () => duree ? mesureA(ici()) : -1,          // position en mesures (0 = début de la mesure 1)

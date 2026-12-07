@@ -9,7 +9,8 @@ const TX = (() => {
   const LIBELLES = {note: "note", instrument: "instrument", cc: "contrôleur", tempo: "tempo", chiffrage: "chiffrage",
     "tonalité": "tonalité", pitch: "pitch", pression: "pression", "pression-note": "pression note", fin: "fin de piste",
     nom: "nom", texte: "texte", marqueur: "marqueur", paroles: "paroles", brut: "brut", "meta-brut": "meta"};
-  let lignes = [], infos = [], pistes = [], hist = [], futur = [], erreurs = new Map(), coches = new Set();
+  let lignes = [], infos = [], pistes = [], hist = [], futur = [], erreurs = new Map();
+  const coches = new Set();                      // lignes cochées : modifié sur place, jamais remplacé
   let chemin = null, vue = "tableau", page = 0, mes = null, original = "";
   let minuterieVerif = null, minuterieBrut = null, demande = 0;
 
@@ -31,17 +32,17 @@ const TX = (() => {
     long(n, d) { return Math.floor(this.tpb * 4 * n / d); }
     unTemps(d) { return Math.floor(this.tpb * 4 / d); }
     ajoute(tick, n, d) {
-      const [t0, m0, n0, d0] = this.seg[this.seg.length - 1];
+      const [t0, m0, n0, d0] = this.seg.at(-1);
       if (tick <= t0) { this.seg[this.seg.length - 1] = [t0, m0, n, d]; return; }
       this.seg.push([tick, m0 + Math.ceil((tick - t0) / this.long(n0, d0)), n, d]);
     }
-    tick(m, t, k) { let s = this.seg[0]; for (const x of this.seg) if (x[1] <= m) s = x; return s[0] + (m - s[1]) * this.long(s[2], s[3]) + (t - 1) * this.unTemps(s[3]) + k; }
+    tick(m, t, k) { let s = this.seg[0]; for (const x of this.seg) { if (x[1] <= m) s = x; } return s[0] + (m - s[1]) * this.long(s[2], s[3]) + (t - 1) * this.unTemps(s[3]) + k; }
     position(tick) {
       let s = this.seg[0]; for (const x of this.seg) if (x[0] <= tick) s = x;
       const L = this.long(s[2], s[3]), tp = this.unTemps(s[3]), q = Math.floor((tick - s[0]) / L), r = tick - s[0] - q * L;
       return [s[1] + q, Math.floor(r / tp) + 1, r % tp];
     }
-    temps(tick) { let s = this.seg[0]; for (const x of this.seg) if (x[0] <= Math.max(0, tick)) s = x; return this.unTemps(s[3]); }
+    temps(tick) { let s = this.seg[0]; for (const x of this.seg) { if (x[0] <= Math.max(0, tick)) s = x; } return this.unTemps(s[3]); }
   }
 
   // ───── lecture des lignes
@@ -95,7 +96,8 @@ const TX = (() => {
     const desc = o.genre === "note" && !o.malforme
       ? `note ${o.note.padEnd(6)} dur ${o.dur}  v${o.vel}` + (o.extra ? "  " + o.extra : "")
       : o.genre + (o.reste ? " " + o.reste : "");
-    const l = `${pos}  ${desc}${o.propre !== null && o.propre !== undefined ? `  canal ${o.propre + 1}` : ""}`;
+    const canal = o.propre !== null && o.propre !== undefined ? `  canal ${o.propre + 1}` : "";
+    const l = `${pos}  ${desc}${canal}`;
     return o.com ? l + " ".repeat(Math.max(2, 50 - l.length)) + "# " + o.com : l;
   }
   const comAuto = c => c === null || /^MIDI \d+$/.test(c) || c === "percussion";
@@ -105,7 +107,7 @@ const TX = (() => {
   }
 
   // ───── modifications, historique, brouillon
-  function avant() { hist.push(lignes.slice()); if (hist.length > 100) hist.shift(); futur = []; }
+  function avant() { hist.push(lignes.slice()); if (hist.length > 100) { hist.shift(); } futur = []; }
   function apres(structure) {
     if (structure) coches.clear();
     analyse(); memorise(); dessine(); afficheErreurs(); verifierBientot();
@@ -114,10 +116,10 @@ const TX = (() => {
   function modifie(i, o) { avant(); lignes[i] = ecrire(o); apres(false); }
   const cle = () => "mixeur.texte:" + chemin;
   function memorise() {
-    try { const t = lignes.join("\n"); if (t === original) localStorage.removeItem(cle()); else localStorage.setItem(cle(), t); } catch (e) {}
+    try { const t = lignes.join("\n"); if (t === original) localStorage.removeItem(cle()); else localStorage.setItem(cle(), t); } catch { /* stockage du navigateur indisponible : le brouillon n'est simplement pas gardé */ }
   }
-  function annuler() { if (!hist.length) return; futur.push(lignes); lignes = hist.pop(); apres(true); }
-  function retablir() { if (!futur.length) return; hist.push(lignes); lignes = futur.pop(); apres(true); }
+  function annuler() { if (!hist.length) { return; } futur.push(lignes); lignes = hist.pop(); apres(true); }
+  function retablir() { if (!futur.length) { return; } hist.push(lignes); lignes = futur.pop(); apres(true); }
 
   // ───── vérification par le serveur
   function verifierBientot() { clearTimeout(minuterieVerif); minuterieVerif = setTimeout(verifier, 600); }
@@ -140,7 +142,7 @@ const TX = (() => {
       + (modif ? " · corrigé (appliqué au document en quittant l'onglet ou avec « Enregistrer »)" : " · identique au document");
     zone.hidden = !erreurs.size;
     zone.innerHTML = [...erreurs].slice(0, 30).map(([n, msg]) =>
-      `<div><button type="button" data-ligne="${n}">ligne ${n}</button> : ${msg.replace(/</g, "&lt;")}</div>`).join("")
+      `<div><button type="button" data-ligne="${n}">ligne ${n}</button> : ${msg.replaceAll("<", "&lt;")}</div>`).join("")
       + (erreurs.size > 30 ? `<div>… et ${erreurs.size - 30} autres</div>` : "");
   }
   $("#tx-erreurs").addEventListener("click", e => { const b = e.target.closest("button[data-ligne]"); if (b) montre(+b.dataset.ligne); });
@@ -150,7 +152,7 @@ const TX = (() => {
     : ["tempo", "chiffrage", "tonalité"].includes(g) ? "tempo" : "autre";
   function filtrees() {
     const p = $("#tx-piste").value, de = +$("#tx-de").value || 0, a = +$("#tx-a").value || Infinity, g = $("#tx-genre").value;
-    const q = $("#tx-cherche").value.trim().toLowerCase(), q2 = q.replace(/#/g, "♯");
+    const q = $("#tx-cherche").value.trim().toLowerCase(), q2 = q.replaceAll("#", "♯");
     return infos.filter(o => o.type === "evt" && (p === "" || o.piste === +p) && o.m >= de && o.m <= a && (!g || groupe(o.genre) === g)
       && (!q || lignes[o.i].toLowerCase().includes(q) || lignes[o.i].toLowerCase().includes(q2)))
       .sort((a, b) => a.tick - b.tick || a.i - b.i);       // dans l'ordre du temps (puis du texte)
@@ -187,7 +189,7 @@ const TX = (() => {
         <td><input type="checkbox" class="coche"${coches.has(o.i) ? " checked" : ""} aria-label="Cocher la ligne ${n}"></td>
         <td class="num">${n}</td>
         <td><input type="text" class="pos" data-champ="pos" value="${o.m}.${o.t}.${String(o.k).padStart(3, "0")}" title="mesure.temps.tick">${approx(o)}</td>
-        <td class="pis" title="${echappe((pistes[o.piste] || {}).titre)}">${echappe((pistes[o.piste] || {}).titre || "")}</td>
+        <td class="pis" title="${echappe(pistes[o.piste]?.titre)}">${echappe(pistes[o.piste]?.titre || "")}</td>
         <td class="num">${o.canal + 1}</td>
         <td class="genre ${note ? "note" : ""}">${LIBELLES[o.genre] || echappe(o.genre)}</td>
         <td>${celluleValeur(o)}</td>
@@ -210,7 +212,7 @@ const TX = (() => {
     document.querySelectorAll(".tx-actions button[data-a]").forEach(b => b.disabled = !coches.size);
     $("#tx-decocher").disabled = !coches.size;
   }
-  $("#tx-cocher-filtre").addEventListener("click", () => { for (const o of filtrees()) coches.add(o.i); dessine(); });
+  $("#tx-cocher-filtre").addEventListener("click", () => { for (const o of filtrees()) { coches.add(o.i); } dessine(); });
   $("#tx-decocher").addEventListener("click", () => { coches.clear(); dessine(); });
   $("#tx-pages").addEventListener("click", e => { const b = e.target.closest("button[data-p]"); if (b) { page += +b.dataset.p; dessine(); } });
   for (const id of ["tx-piste", "tx-genre"]) $("#" + id).addEventListener("change", () => { page = 0; dessine(); });
@@ -270,10 +272,10 @@ const TX = (() => {
   });
   // actions sur les lignes cochées
   document.querySelector(".tx-actions").addEventListener("click", e => {
-    const b = e.target.closest("button[data-a]"), a = b && b.dataset.a; if (!a || !coches.size) return;   // closest : clic sur l'icône du bouton
+    const b = e.target.closest("button[data-a]"), a = b?.dataset.a; if (!a || !coches.size) return;   // closest : clic sur l'icône du bouton
     const ids = [...coches].sort((x, y) => x - y);
     avant();
-    if (a === "suppr") { for (const i of ids.reverse()) lignes.splice(i, 1); return apres(true); }
+    if (a === "suppr") { for (const i of ids.reverse()) { lignes.splice(i, 1); } return apres(true); }
     if (a === "dur-" || a === "dur+" || a === "lie") { dureesGroupees(ids, a); return apres(false); }
     if (a === "cale") { caleSurLeTemps(ids); return apres(false); }
     if (a === "fusion") { fusionne(ids); return apres(true); }
@@ -311,7 +313,7 @@ const TX = (() => {
       const o = {...infos[i]};
       if (o.type !== "evt" || o.genre !== "note" || o.malforme) continue;
       const tp = mes.temps(o.tick), d = dureeTicks(o);
-      let nd = d;
+      let nd;
       if (a === "lie") {
         const prochaine = suivantes.get(`${o.piste}:${o.canal}`).find(t => t > o.tick);
         if (prochaine === undefined) continue;          // dernière note de la piste : on n'y touche pas
@@ -372,10 +374,10 @@ const TX = (() => {
   // montrer une ligne (depuis la liste d'erreurs, ou après un ajout)
   function montre(n, garderFiltres) {
     const o = infos[n - 1];
-    if (vue === "brut" || !o || o.type !== "evt") { if (vue !== "brut") choisitVue("brut"); return allerLigne(n); }
+    if (vue === "brut" || o?.type !== "evt") { if (vue !== "brut") { choisitVue("brut"); } return allerLigne(n); }
     if (vue !== "tableau") choisitVue("tableau");
     let liste = filtrees(), k = liste.indexOf(o);
-    if (k < 0 && !garderFiltres) { for (const id of ["tx-piste", "tx-de", "tx-a", "tx-genre", "tx-cherche"]) $("#" + id).value = ""; liste = filtrees(); k = liste.indexOf(o); }
+    if (k < 0 && !garderFiltres) { for (const id of ["tx-piste", "tx-de", "tx-a", "tx-genre", "tx-cherche"]) { $("#" + id).value = ""; } liste = filtrees(); k = liste.indexOf(o); }
     if (k < 0) return;
     page = Math.floor(k / PAR_PAGE); dessine();
     const tr = $(`#tx-lignes tr[data-i="${n - 1}"]`);
@@ -471,7 +473,7 @@ const TX = (() => {
     if (!MORCEAU) return;
     chemin = MORCEAU.chemin; hist = []; futur = []; coches.clear(); erreurs = new Map(); page = 0;
     const nom = DOC ? (DOC.copie || DOC.original).split(/[\\/]/).pop() : chemin.split(/[\\/]/).pop();
-    $("#tx-source").innerHTML = `Le document en cours de <b>${echappe(nom)}</b>${DOC && DOC.courante > 1 ? ", avec vos modifications" : ""}.`;
+    $("#tx-source").innerHTML = `Le document en cours de <b>${echappe(nom)}</b>${DOC?.courante > 1 ? ", avec vos modifications" : ""}.`;
     $("#tx-etat").textContent = "lecture du document…";
     try {
       original = (await api("/api/texte/lire", {fichier: chemin})).texte.replace(/\n$/, "");
@@ -480,32 +482,32 @@ const TX = (() => {
       analyse(); remplitPistes(); afficheErreurs();
       if (brouillon) statut("Événements : corrections en cours reprises (pas encore appliquées au document).", "ok");
       vue === "brut" ? remplitBrut() : dessine();
-      verifier();
+      void verifier();
     } catch (e) { $("#tx-etat").textContent = ""; statut(e.message, "err"); }
   }
   $("#tx-reprendre").addEventListener("click", async () => {
     if (lignes.join("\n") !== original && !(await confirme({titre: "Abandonner les corrections ?", texte: "Les corrections pas encore appliquées seront perdues, et le texte du document revient.",
                                                             oui: "Abandonner", non: "Garder"}))) return;
     try { localStorage.removeItem(cle()); } catch (e) {}
-    charge(true);
+    void charge(true);
   });
 
   // annuler / rétablir : boutons du haut de la page et Ctrl+Z / Ctrl+Y (app.js) ; le texte brut tapé compte d'abord
   const brutChange = () => vue === "brut" && $("#tx-zone").value !== lignes.join("\n");
 
   return {
-    annuler() { if (vue === "brut") litBrut(); annuler(); },
+    annuler() { if (vue === "brut") { litBrut(); } annuler(); },
     retablir,
     peutAnnuler: () => hist.length > 0 || brutChange(),
     peutRetablir: () => futur.length > 0 && !brutChange(),
-    nouveauMorceau() { chemin = null; lignes = []; infos = []; original = ""; $("#tx-lignes").innerHTML = ""; if (ONGLET === "texte") charge(); },
-    affiche() { if (MORCEAU && chemin !== MORCEAU.chemin) charge(); else if (vue === "brut") remplitBrut(true); else dessine(); },
+    nouveauMorceau() { chemin = null; lignes = []; infos = []; original = ""; $("#tx-lignes").innerHTML = ""; if (ONGLET === "texte") void charge(); },
+    affiche() { if (MORCEAU && chemin !== MORCEAU.chemin) void charge(); else if (vue === "brut") remplitBrut(true); else dessine(); },
     // corrections pas encore appliquées au document
     enAttente() {
       if (!chemin || !MORCEAU || chemin !== MORCEAU.chemin || !original) return false;
       return (vue === "brut" ? $("#tx-zone").value : lignes.join("\n")) !== original;
     },
-    texte() { if (vue === "brut") litBrut(); return lignes.join("\n"); },
+    texte() { if (vue === "brut") { litBrut(); } return lignes.join("\n"); },
     oublie() { try { localStorage.removeItem(cle()); } catch (e) {} },
     montreErreurs(liste) { erreurs = new Map(liste.map(e => [e.ligne, e.message])); afficheErreurs(); dessine(true); },
   };

@@ -102,13 +102,13 @@ const CHOIX_SON = (() => {
     fen.style.top = (bas ? r.bottom + 4 : r.top - H - 4) + "px";
   }
   function choisit(s) { const c = cible; ferme(); c.quandChoisi(s.id, s.moteur); c.bouton.focus(); }
-  function ferme() { if (fen) fen.hidden = true; cible = null; }
+  function ferme() { if (fen) { fen.hidden = true; } cible = null; }
 
   return {
     // bouton : le bouton de la piste ; piste : l'objet de PISTES ; quandChoisi(id, moteur)
     ouvre(bouton, piste, quandChoisi) {
       if (!fen) construit();
-      if (cible && cible.bouton === bouton) return ferme();
+      if (cible?.bouton === bouton) return ferme();
       cible = {bouton, piste, quandChoisi};
       champ.value = ""; fen.hidden = false; place(); remplit(); champ.focus();
     },
