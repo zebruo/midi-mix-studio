@@ -78,7 +78,7 @@ document.querySelectorAll("svg[data-icone]").forEach(el => icone(el, el.dataset.
 
 // ───── petites fonctions communes aux onglets
 // texte inséré dans du HTML (contenu ou valeur d'attribut entre guillemets)
-const echappe = s => String(s ?? "").replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;");
+const echappe = s => String(s ?? "").replaceAll("&", "&amp;").replaceAll('"', "&quot;").replaceAll("<", "&lt;");
 // nom d'une note MIDI en français, Do3 = do du milieu (60) ; la batterie (canal 10) est traitée par chaque onglet
 const NOMS_NOTES = ["Do", "Do♯", "Ré", "Ré♯", "Mi", "Fa", "Fa♯", "Sol", "Sol♯", "La", "La♯", "Si"];
 const nomNoteMidi = n => NOMS_NOTES[n % 12] + (Math.floor(n / 12) - 2);

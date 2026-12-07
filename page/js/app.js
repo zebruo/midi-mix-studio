@@ -38,7 +38,7 @@ async function remixe() {
   statut(mode === "montage" ? "Mise à jour du montage…" : "Mise à jour du mixage…");
   try {
     const r = await calcul(demandeEcoute());
-    if (!encore && MORCEAU === morceau && ONGLET === mode) { TR.charge(r.url); statut("À jour : " + bilan(r), "ok"); chargeNiveaux(); }
+    if (!encore && MORCEAU === morceau && ONGLET === mode) { TR.charge(r.url); statut("À jour : " + bilan(r), "ok"); void chargeNiveaux(); }
   } catch (e) { statut(e.message, "err"); }
   enCours = false;
   if (encore) void remixe(); else void cache();
@@ -302,7 +302,7 @@ async function rendu(cible) {
       const r = await calcul(demandeEcoute());
       TR.charge(r.url);
       statut("Prêt : " + bilan(r) + " Les modifications suivantes s'appliquent toutes seules pendant l'écoute.", "ok");
-      chargeNiveaux();
+      void chargeNiveaux();
     } else {
       // l'export va à côté du morceau (ou de sa copie enregistrée), avec le document tel qu'il est maintenant
       const r = await calcul(api("/api/rendu", {fichier: MORCEAU.chemin, cible, base: DOC && (DOC.copie || DOC.original), ...reglages()}));

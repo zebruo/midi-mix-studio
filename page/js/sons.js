@@ -47,7 +47,7 @@ const CHOIX_SON = (() => {
   function nomDe(id, piste) {
     if (id === "gu:orig") return `Son d'origine — ${piste.nom}`;
     const s = (id.startsWith("sf:") ? SONS.sf : SONS.gu).find(x => x.id === id);
-    return s ? s.nom : id.replace(/^sf:/, "").split("/").pop().replace(/\.sfz$/i, "").replace(/-/g, " ");
+    return s ? s.nom : id.replace(/^sf:/, "").split("/").pop().replace(/\.sfz$/i, "").replaceAll("-", " ");
   }
 
   function construit() {
