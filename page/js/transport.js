@@ -32,7 +32,7 @@ const TR = (() => {
       a.volume = 1; gain = ctx.createGain(); gain.gain.value = +$("#t-vol").value / 100;
       src.connect(gain); gain.connect(ctx.destination); src.connect(sep);
       an = [0, 1].map(i => { const n = ctx.createAnalyser(); n.fftSize = 1024; sep.connect(n, i); return n; });
-    } catch (e) { ctx = null; }
+    } catch { ctx = null; /* audio du navigateur indisponible : on lit sans niveaux */ }
   }
   function etatLecture() {
     const joue = attente ? reprendre : !a.paused;     // pendant un changement de mixage, la touche reste allumée

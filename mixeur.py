@@ -57,6 +57,8 @@ for d in (PISTES, ECOUTE, MONTAGES, COPIES_SFZ):
     os.makedirs(d, exist_ok=True)
 TRAVAUX = travail.Travail(os.path.join(CACHE, "travail"))   # documents de travail (jamais vidés par « Vider le cache »)
 VERROU = threading.Lock()
+EXT_FLAC = ".flac"
+URL_ECOUTE = "/cache/ecoute/"   # adresse des écoutes assemblées (dossier cache\ecoute)
 SON_ORIGINE = "gu:orig"   # identifiant du « son d'origine » (GeneralUser, programme du fichier) ; le même texte existe dans page/js/sons.js
 QUEUE = 4.0          # secondes rendues après la dernière note (résonance, écho de salle)
 RENDU = "tempo-fixe+silences4+repetitions2+relache2+sans-delai"  # version de la façon de rendre les pistes : la changer invalide les écoutes en cache
@@ -583,7 +585,7 @@ def separe_repetitions(seule, liberation=2.0, maxi=4):
                 fins.append({})
                 k = len(fins) - 1
             else:                                  # cas extrême : le rendu où la note est la plus ancienne
-                k = min(range(len(fins)), key=lambda i: fins[i].get(on.note, -99))
+                k = min(range(len(fins)), key=lambda i, note=on.note: fins[i].get(note, -99))
         flux[id(on)] = flux[id(off)] = k
         fins[k][on.note] = sec(f)
     if len(fins) == 1:
@@ -665,7 +667,7 @@ def rend_midi(seule, son):
     tampon = io.BytesIO()
     seule.save(file=tampon)
     cle = hashlib.sha1(tampon.getvalue() + f"|{son}|contenu|{RENDU}".encode(), usedforsecurity=False).hexdigest()[:20]
-    flac = os.path.join(PISTES, cle + ".flac")
+    flac = os.path.join(PISTES, cle + EXT_FLAC)
     with _verrou_rendu(cle):       # même rendu demandé deux fois (aperçu et préparation) : un seul calcul
         if deja_calcule(flac):
             return flac, False
@@ -843,7 +845,7 @@ def deja_calcule(fichier):
     return False
 
 
-CODECS = {".wav": ["-c:a", "pcm_s16le"], ".flac": ["-c:a", "flac", "-compression_level", "0"],
+CODECS = {".wav": ["-c:a", "pcm_s16le"], EXT_FLAC: ["-c:a", "flac", "-compression_level", "0"],
           ".mp3": ["-c:a", "libmp3lame", "-b:a", "192k"]}
 
 
@@ -897,9 +899,9 @@ def mixe(req):
     st = os.stat(chemin)
     if cible == "ecoute":     # écoute en FLAC : bien plus rapide à produire que le MP3 (~2 s au lieu de ~6)
         empreinte = hashlib.sha1(json.dumps([req, st.st_mtime_ns, QUEUE, RENDU], sort_keys=True).encode(), usedforsecurity=False).hexdigest()[:16]
-        sortie = os.path.join(ECOUTE, empreinte + ".flac")
+        sortie = os.path.join(ECOUTE, empreinte + EXT_FLAC)
         if deja_calcule(sortie):                                           # ce mixage a déjà été écouté
-            return {"fichier": sortie, "url": "/cache/ecoute/" + os.path.basename(sortie), "pistes": len(actives),
+            return {"fichier": sortie, "url": URL_ECOUTE + os.path.basename(sortie), "pistes": len(actives),
                     "recalculees": 0, "secondes": 0, "solo": solo}
     fichiers, recalc = rend_pistes(chemin, reference)
     debut = time.time()
@@ -914,7 +916,7 @@ def mixe(req):
         sortie = os.path.splitext(nom)[0] + "_mix" + (".mp3" if cible == "mp3" else ".wav")
         TRAVAUX.sauvegarde(sortie, **({} if cible == "mp3" else {"garder": 3}))
     ecrit_mixage(req, e, ch, gain, lis_mid(chemin).length, sortie)
-    return {"fichier": sortie, "url": "/cache/ecoute/" + os.path.basename(sortie) if cible == "ecoute" else None,
+    return {"fichier": sortie, "url": URL_ECOUTE + os.path.basename(sortie) if cible == "ecoute" else None,
             "pistes": len(actives), "recalculees": recalc, "secondes": round(time.time() - debut, 1),
             "solo": solo}
 
@@ -1042,8 +1044,8 @@ def ecoute_montage(req):
     reponse = {"pistes": len(actives), "solo": solo, "raccords": sum(1 for k in range(1, len(plages))
                                                                      if plages[k - 1][1] + 1 != plages[k][0])}
     empreinte = hashlib.sha1(json.dumps([req, st.st_mtime_ns, "montage4-fenetres", QUEUE, RENDU], sort_keys=True).encode(), usedforsecurity=False).hexdigest()[:16]
-    sortie = os.path.join(ECOUTE, empreinte + ".flac")
-    url = "/cache/ecoute/" + os.path.basename(sortie)
+    sortie = os.path.join(ECOUTE, empreinte + EXT_FLAC)
+    url = URL_ECOUTE + os.path.basename(sortie)
     if deja_calcule(sortie):
         return {**reponse, "fichier": sortie, "url": url, "recalculees": 0, "secondes": 0}
     fichiers, recalc = rend_pistes(chemin, reference)
@@ -1251,7 +1253,7 @@ def erreurs_texte(texte):
 # ───────────────────────────── serveur ─────────────────────────────
 class Console(http.server.BaseHTTPRequestHandler):
     def log_message(self, *a):
-        pass
+        """Rien dans la console : le serveur local ne journalise pas chaque requête."""
 
     def refus(self, post):
         """Protection de l'API : seule la console du mixeur, ouverte sur ce PC, peut s'en servir.
