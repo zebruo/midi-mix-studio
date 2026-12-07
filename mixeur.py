@@ -57,6 +57,7 @@ for d in (PISTES, ECOUTE, MONTAGES, COPIES_SFZ):
     os.makedirs(d, exist_ok=True)
 TRAVAUX = travail.Travail(os.path.join(CACHE, "travail"))   # documents de travail (jamais vidés par « Vider le cache »)
 VERROU = threading.Lock()
+SON_ORIGINE = "gu:orig"   # identifiant du « son d'origine » (GeneralUser, programme du fichier) ; le même texte existe dans page/js/sons.js
 QUEUE = 4.0          # secondes rendues après la dernière note (résonance, écho de salle)
 RENDU = "tempo-fixe+silences4+repetitions2+relache2+sans-delai"  # version de la façon de rendre les pistes : la changer invalide les écoutes en cache
 SANS_FENETRE = 0x08000000 if os.name == "nt" else 0       # pas de fenêtre noire pour les outils
@@ -345,7 +346,7 @@ def analyse(chemin, reglages_de=None):
             for prog in partages[ch]:
                 pistes.append({"canal": ch, "prog": prog, "nom": GM_FR[prog], "instrument": GM_FR[prog],
                                "notes": par_instrument.get((ch, prog), 0),
-                               "son": "gu:orig", "volume": 70, "pan": round((c["pan"] - 64) / 63 * 100),
+                               "son": SON_ORIGINE, "volume": 70, "pan": round((c["pan"] - 64) / 63 * 100),
                                "muet": False, "solo": False})
             continue
         if ch == 9:
@@ -359,7 +360,7 @@ def analyse(chemin, reglages_de=None):
         if not c["progs"] and str(ch) in defaut_sf and ch != 9:
             son = "sf:" + defaut_sf[str(ch)]
         else:
-            son = "gu:orig"
+            son = SON_ORIGINE
         instrument, nom = nom, nom_fichier(ch) or nom
         pistes.append({"canal": ch, "prog": None, "nom": nom, "instrument": instrument, "notes": c["notes"], "son": son,
                        "volume": 70, "pan": round((c["pan"] - 64) / 63 * 100),
@@ -430,7 +431,7 @@ def piste_seule(chemin, canal, son, prog=None):
     # le panoramique est réglé par la console : on neutralise celui du fichier (sinon appliqué deux fois)
     evts = [e for e in evts if not (e[1] and e[2].type == "control_change" and e[2].control == 10)]
     evts.append((0, 0, mido.Message("control_change", channel=canal, control=10, value=64)))
-    if son.startswith("gu:") and son != "gu:orig":
+    if son.startswith("gu:") and son != SON_ORIGINE:
         _, banque, prog = son.split(":")
         banque, prog = int(banque), int(prog)
         cible = 9 if banque == 128 else (0 if canal == 9 else canal)
