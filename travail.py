@@ -53,7 +53,7 @@ class Travail:
         return os.path.join(self.dossier, d["id"], f"v{d['courante'] if k is None else k}.mid")
 
     def ouvre(self, original):
-        doc = hashlib.sha1(f"{os.path.abspath(original)}|{time.time()}".encode()).hexdigest()[:12]
+        doc = hashlib.sha1(f"{os.path.abspath(original)}|{time.time()}".encode(), usedforsecurity=False).hexdigest()[:12]
         os.makedirs(os.path.join(self.dossier, doc))
         d = {"id": doc, "original": original, "copie": None, "versions": [1], "courante": 1, "enregistree": 1}
         shutil.copy(original, self.chemin(d, 1))

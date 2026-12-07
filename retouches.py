@@ -166,7 +166,7 @@ def en_python(retouches, base):
     lignes = []
     for r in retouches:
         t = r.get("debut", r.get("tick", 0))
-        m, b, k = mes.position(t + mes.temps(t) // 2)        # au temps le plus proche (attaques humanisées)
+        m, b, _ = mes.position(t + mes.temps(t) // 2)        # au temps le plus proche (attaques humanisées)
         ou = f"m{m}.{b} {noms[r['piste']]}"
         if r["op"] in ("ajoute", "supprime", "change"):
             n = midi_texte.nom_note(r["note"], r["canal"])

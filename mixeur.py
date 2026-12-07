@@ -26,10 +26,12 @@ import webbrowser
 import mido
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))   # lancé avec « python -I » : on ajoute son propre dossier
+# midi_texte : .mid ⇄ texte commenté (aussi utilisable seul en ligne de commande) ; travail : documents de travail
+# (versions, enregistrement) ; retouches : retouches d'un morceau fabriqué par un script, reportées dans le script
 import montage  # noqa: E402
-import midi_texte  # noqa: E402   (.mid ⇄ texte commenté, aussi utilisable seul en ligne de commande)
-import travail  # noqa: E402      (documents de travail : versions, enregistrement)
-import retouches  # noqa: E402    (retouches d'un morceau fabriqué par un script, reportées dans le script)
+import midi_texte  # noqa: E402
+import travail  # noqa: E402
+import retouches  # noqa: E402
 
 ICI = os.path.dirname(os.path.abspath(__file__))
 CONFIG_CHEMIN = os.path.join(ICI, "config.json")
@@ -173,7 +175,7 @@ def liste_fichiers():
     """Morceaux, dossier racine par dossier racine (dans l'ordre de config.json), triés par nom dans chacun ;
     « racine » = le dossier tel que la page l'affiche en titre de groupe."""
     res = []
-    for r in list(CONFIG["racines"]):
+    for r in CONFIG["racines"]:
         res += sorted(({"chemin": p, "affiche": os.path.relpath(p, r), "racine": affiche_dossier(r)} for p in morceaux_du_dossier(r)),
                       key=lambda x: x["affiche"].lower())
     return res
@@ -540,7 +542,7 @@ def sfz_pour_rendu(sfz):
     motif = re.compile(r"^\s*delay_random\s*=.*$", re.M)
     if not motif.search(texte) or re.search(r"#include|#define|default_path", texte):
         return sfz
-    copie = os.path.join(COPIES_SFZ, hashlib.sha1((sfz + texte).encode()).hexdigest()[:16] + ".sfz")
+    copie = os.path.join(COPIES_SFZ, hashlib.sha1((sfz + texte).encode(), usedforsecurity=False).hexdigest()[:16] + ".sfz")
     if not os.path.exists(copie):
         dossier = os.path.dirname(os.path.abspath(sfz)).replace("\\", "/") + "/"
         with open(copie + ".tmp", "w", encoding="utf-8") as f:
@@ -661,7 +663,7 @@ def rend_midi(seule, son):
     pour l'aperçu du montage) → (fichier, recalculé ?). Le cache la reconnaît à son contenu."""
     tampon = io.BytesIO()
     seule.save(file=tampon)
-    cle = hashlib.sha1(tampon.getvalue() + f"|{son}|contenu|{RENDU}".encode()).hexdigest()[:20]
+    cle = hashlib.sha1(tampon.getvalue() + f"|{son}|contenu|{RENDU}".encode(), usedforsecurity=False).hexdigest()[:20]
     flac = os.path.join(PISTES, cle + ".flac")
     with _verrou_rendu(cle):       # même rendu demandé deux fois (aperçu et préparation) : un seul calcul
         if deja_calcule(flac):
@@ -866,7 +868,7 @@ def rend_pistes(chemin, pistes):
     return fichiers, sum(r[1] for r in resultats)
 
 
-def gain_reference(chemin, reference, fichiers, reverb, lufs):
+def gain_reference(reference, fichiers, reverb, lufs):
     """Gain qui amène le mixage COMPLET au volume voulu (mesure mémorisée). La mesure est reconnue au CONTENU des
     pistes rendues (leurs fichiers du cache portent l'empreinte de leur contenu) et aux réglages, pas au nom du
     fichier : une nouvelle version du document aux mêmes pistes, ou préparée d'avance (montage), la réutilise."""
@@ -893,14 +895,14 @@ def mixe(req):
     cible = req.get("cible", "ecoute")
     st = os.stat(chemin)
     if cible == "ecoute":     # écoute en FLAC : bien plus rapide à produire que le MP3 (~2 s au lieu de ~6)
-        empreinte = hashlib.sha1(json.dumps([req, st.st_mtime_ns, QUEUE, RENDU], sort_keys=True).encode()).hexdigest()[:16]
+        empreinte = hashlib.sha1(json.dumps([req, st.st_mtime_ns, QUEUE, RENDU], sort_keys=True).encode(), usedforsecurity=False).hexdigest()[:16]
         sortie = os.path.join(ECOUTE, empreinte + ".flac")
         if deja_calcule(sortie):                                           # ce mixage a déjà été écouté
             return {"fichier": sortie, "url": "/cache/ecoute/" + os.path.basename(sortie), "pistes": len(actives),
                     "recalculees": 0, "secondes": 0, "solo": solo}
     fichiers, recalc = rend_pistes(chemin, reference)
     debut = time.time()
-    gain = gain_reference(chemin, reference, fichiers, reverb, lufs)
+    gain = gain_reference(reference, fichiers, reverb, lufs)
     # mixage de ce qu'on écoute, avec le même gain + limiteur (pas de saturation)
     e, ch = graphe([(p, fichiers[ligne(p)]) for p in actives], reverb)
     if cible != "ecoute":
@@ -941,9 +943,9 @@ def niveaux_piste(flac):
 def niveaux(req):
     """Pour les vumètres de la console : niveau de chaque piste rendue (avant volume), gain de base de son son,
     et gain général du mixage ; la page y ajoute le volume de chaque piste et suit la lecture."""
-    chemin, reference, actives, reverb, lufs, solo = choix_pistes(req)
+    chemin, reference, _, reverb, lufs, _ = choix_pistes(req)
     fichiers, _ = rend_pistes(chemin, reference)            # pistes muettes ou à 0 : pas de vumètre
-    gain = gain_reference(chemin, reference, fichiers, reverb, lufs)
+    gain = gain_reference(reference, fichiers, reverb, lufs)
     res = {}
     for p in reference:
         cle = f"{p['canal']}:{p.get('prog')}" if p.get("prog") is not None else str(p["canal"])
@@ -999,7 +1001,7 @@ def fichier_montage(mid, segments):
     tampon = io.BytesIO()
     montage.assemble(mid, segments).save(file=tampon)
     donnees = tampon.getvalue()
-    chemin_m = os.path.join(MONTAGES, hashlib.sha1(donnees).hexdigest()[:20] + ".mid")
+    chemin_m = os.path.join(MONTAGES, hashlib.sha1(donnees, usedforsecurity=False).hexdigest()[:20] + ".mid")
     if not os.path.exists(chemin_m):
         tmp = f"{chemin_m}.{threading.get_ident()}.tmp"
         with open(tmp, "wb") as f:
@@ -1014,14 +1016,14 @@ def prepare_montage(req):
     pistes retouchées (l'aperçu n'en rend que des fenêtres) et la mesure du volume de référence. Le document
     assemblé est le même fichier (même contenu) : les pistes et la mesure, reconnues à leur contenu, sont reprises.
     Ne prend pas le VERROU (les aperçus continuent) ; les moteurs restent dans la limite commune MOTEURS."""
-    chemin, reference, actives, reverb, lufs, solo = choix_pistes(req)
+    chemin, reference, _, reverb, lufs, _ = choix_pistes(req)
     mid = lis_mid(chemin)
     plages = montage.normalise(req["segments"], len(montage.bornes_mesures(mid)) - 1)
     if not montage.canaux_modifies(mid, plages):
         return {"preparees": 0}
     chemin_m = fichier_montage(mid, req["segments"])
     fichiers, recalc = rend_pistes(chemin_m, reference)
-    gain_reference(chemin_m, reference, fichiers, reverb, lufs)
+    gain_reference(reference, fichiers, reverb, lufs)
     return {"preparees": recalc}
 
 
@@ -1038,14 +1040,14 @@ def ecoute_montage(req):
     plages = montage.normalise(req["segments"], len(bornes) - 1)
     reponse = {"pistes": len(actives), "solo": solo, "raccords": sum(1 for k in range(1, len(plages))
                                                                      if plages[k - 1][1] + 1 != plages[k][0])}
-    empreinte = hashlib.sha1(json.dumps([req, st.st_mtime_ns, "montage4-fenetres", QUEUE, RENDU], sort_keys=True).encode()).hexdigest()[:16]
+    empreinte = hashlib.sha1(json.dumps([req, st.st_mtime_ns, "montage4-fenetres", QUEUE, RENDU], sort_keys=True).encode(), usedforsecurity=False).hexdigest()[:16]
     sortie = os.path.join(ECOUTE, empreinte + ".flac")
     url = "/cache/ecoute/" + os.path.basename(sortie)
     if deja_calcule(sortie):
         return {**reponse, "fichier": sortie, "url": url, "recalculees": 0, "secondes": 0}
     fichiers, recalc = rend_pistes(chemin, reference)
     debut = time.time()
-    gain = gain_reference(chemin, reference, fichiers, reverb, lufs)
+    gain = gain_reference(reference, fichiers, reverb, lufs)
     temps = montage.secondes(mid, bornes)
     plages_s = [(temps[a - 1], temps[b]) for a, b, _ in plages]
     # si le montage finit sur la dernière mesure de l'original, sa fin résonne comme celle de l'original
@@ -1112,7 +1114,8 @@ def script_du_morceau(fichier, mid=None):
     un script du même dossier dont la ligne PRODUIT = "…" est le début du nom du morceau (le plus récent). → chemin ou None."""
     dossier, tige = os.path.dirname(fichier), os.path.splitext(os.path.basename(fichier))[0]
     nom = retouches.script_du_mid(mid or lis_mid(fichier))
-    if nom and os.path.isfile(os.path.join(dossier, nom)):
+    # seulement un simple nom de fichier .py : un .mid venu d'ailleurs ne doit pas désigner un script hors du dossier
+    if nom and nom == os.path.basename(nom) and nom.lower().endswith(".py") and os.path.isfile(os.path.join(dossier, nom)):
         return os.path.join(dossier, nom)
     trouves = []
     for f in os.listdir(dossier):
@@ -1273,6 +1276,7 @@ class Console(http.server.BaseHTTPRequestHandler):
         self.send_header("Content-Type", type_)
         self.send_header("Content-Length", str(len(data)))
         self.send_header("Cache-Control", "no-store")
+        self.send_header("X-Content-Type-Options", "nosniff")   # le navigateur s'en tient au type annoncé (JSON…)
         for k, v in (entetes or {}).items():
             self.send_header(k, v)
         self.end_headers()
@@ -1296,6 +1300,7 @@ class Console(http.server.BaseHTTPRequestHandler):
         self.send_header("Content-Type", type_)
         self.send_header("Accept-Ranges", "bytes")
         self.send_header("Cache-Control", "no-cache")
+        self.send_header("X-Content-Type-Options", "nosniff")
         self.send_header("Content-Length", str(len(data)))
         self.end_headers()
         self.wfile.write(data)
