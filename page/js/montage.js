@@ -866,7 +866,7 @@ const MT = (() => {
   const actions = {"mt-couper": couper, "mt-copier": copier,
     "mt-coller-avant": () => coller(false), "mt-coller-apres": () => coller(true), "mt-dupliquer": dupliquer,
     "mt-supprimer": supprimer, "mt-garder": garder, "mt-reinit": reinit};
-  for (const [id, f] of Object.entries(actions)) $("#" + id).addEventListener("click", () => { if (MORCEAU) f(); });
+  for (const [id, f] of Object.entries(actions)) $("#" + id).addEventListener("click", () => { if (MORCEAU) void f(); });   // void : « Abandonner » attend la réponse à sa question
   // fermer le détail (piano-roll) = ne plus rien sélectionner
   function fermeDetail() { sel = selSrc = null; focus = "mt"; dessineTout(); }
   $("#mt-detail-fermer").addEventListener("click", fermeDetail);
