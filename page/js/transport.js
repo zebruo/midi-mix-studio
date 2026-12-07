@@ -133,7 +133,7 @@ const TR = (() => {
   a.addEventListener("loadedmetadata", async () => {      // un nouveau mixage est arrivé (voir charge)
     if (!attente) return;
     a.currentTime = Math.min(reprise, Math.max(0, a.duration - 0.1)); attente = false; pret = true;
-    if (reprendre) { audioGraphe(); if (ctx?.state === "suspended") await ctx.resume(); a.play().catch(() => {}); }
+    if (reprendre) { audioGraphe(); if (ctx?.state === "suspended") { await ctx.resume(); } a.play().catch(() => {}); }
   });
   $("#t-play").addEventListener("click", lecture);
   $("#t-stop").addEventListener("click", stop);
