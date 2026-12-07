@@ -168,7 +168,9 @@ def texte_de(mid, base, nom_texte=None):
         nom = next((m.name for _, m in evs if m.type == "track_name"), "")
         progs = list(dict.fromkeys(m.program for _, m in evs if m.type == "program_change"))
         nb = sum(1 for _, m in evs if m.type == "note_on" and m.velocity)
-        resume = " / ".join(GM_FR[p] for p in progs) if progs else ("percussions" if defaut == 9 else "")
+        resume = " / ".join(GM_FR[p] for p in progs)
+        if not progs:
+            resume = "percussions" if defaut == 9 else ""
         lignes += ["", f"# {'═' * 100}",
                    f"piste {i + 1}" + (f"  « {nom} »" if nom else "")
                    + f"      # {nb} notes" + (f" · {resume}" if resume else "") + ("" if canaux else " · tempo, chiffrage, textes"),

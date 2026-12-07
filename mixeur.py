@@ -436,7 +436,10 @@ def piste_seule(chemin, canal, son, prog=None):
     if son.startswith("gu:") and son != SON_ORIGINE:
         _, banque, prog = son.split(":")
         banque, prog = int(banque), int(prog)
-        cible = 9 if banque == 128 else (0 if canal == 9 else canal)
+        if banque == 128:
+            cible = 9
+        else:
+            cible = 0 if canal == 9 else canal
         evts = [e for e in evts if not (e[1] and (e[2].type == "program_change"
                 or (e[2].type == "control_change" and e[2].control in (0, 32))))]
         if banque not in (0, 128):

@@ -97,7 +97,7 @@ const MT = (() => {
   // une note appartient à l'instrument en place à son attaque (+ moins de 1/8 de temps, pour les attaques en avance)
   function progDe(canal, tick) {
     const chg = MORCEAU.montage.programmes[String(canal)]; if (!chg) return null;
-    let p = 0; for (const [t, q] of chg) { if (t > tick + MORCEAU.montage.avance) break; p = q; }
+    let p = 0; for (const [t, q] of chg) { if (t > tick + MORCEAU.montage.avance) { break; } p = q; }
     return p;
   }
   const cleNote = (canal, tickSource) => { const q = progDe(canal, tickSource); return q == null ? String(canal) : `${canal}:${q}`; };

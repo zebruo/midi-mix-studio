@@ -19,7 +19,11 @@ import mido
 
 import midi_texte
 
-ORDRE = lambda m: 0 if (m.type == "note_off" or (m.type == "note_on" and not m.velocity)) else 2 if m.type == "note_on" else 1
+def ORDRE(m):
+    """Ordre à un même tick : 0 fins de notes, 1 réglages, 2 débuts de notes."""
+    if m.type == "note_off" or (m.type == "note_on" and not m.velocity):
+        return 0
+    return 2 if m.type == "note_on" else 1
 
 
 def _evenements(piste):
