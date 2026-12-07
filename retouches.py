@@ -19,7 +19,7 @@ import mido
 
 import midi_texte
 
-def ORDRE(m):
+def ordre(m):
     """Ordre à un même tick : 0 fins de notes, 1 réglages, 2 débuts de notes."""
     if m.type == "note_off" or (m.type == "note_on" and not m.velocity):
         return 0
@@ -148,7 +148,7 @@ def applique(mid, retouches):
             ev.append([r["tick"], _message(r["message"])])
     sortie = mido.MidiFile(type=mid.type, ticks_per_beat=mid.ticks_per_beat)
     for ev, fin in zip(pistes, fins):
-        ev = sorted((e for e in ev if e[1].type != "end_of_track"), key=lambda e: (e[0], ORDRE(e[1])))
+        ev = sorted((e for e in ev if e[1].type != "end_of_track"), key=lambda e: (e[0], ordre(e[1])))
         tr, prec = mido.MidiTrack(), 0
         for t, m in ev:
             tr.append(m.copy(time=t - prec))
